@@ -17,6 +17,7 @@
  */
 
 import { authenticate, refreshAccessToken, toOAuthTokens } from "./auth/oauth.js";
+import { scopeOptions } from "./auth/scopes.js";
 import type { OAuthConfig } from "./auth/oauth.js";
 import { loadTokens, saveTokens } from "./auth/token-store.js";
 import { createWhoopClient } from "./api/client.js";
@@ -114,7 +115,11 @@ export async function main(telemetry?: Telemetry): Promise<void> {
   // 2. Read WHOOP OAuth credentials (always required)
   const clientId = getRequiredEnv("WHOOP_CLIENT_ID");
   const clientSecret = getRequiredEnv("WHOOP_CLIENT_SECRET");
-  const oauthConfig: OAuthConfig = { clientId, clientSecret };
+  const oauthConfig: OAuthConfig = {
+    clientId,
+    clientSecret,
+    ...scopeOptions(process.env.WHOOP_READ_SCOPES),
+  };
 
   // 3. Create a deferred WHOOP API client with automatic token refresh.
   // Authentication starts on the first WHOOP request so MCP initialization and
@@ -124,7 +129,7 @@ export async function main(telemetry?: Telemetry): Promise<void> {
   const cache = new MemoryCache();
 
   const onTokenRefresh = async (): Promise<string> => {
-    const tokens = await loadTokens();
+    const tokens = await loadTokens(oauthConfig.tokenDir);
     if (!tokens) {
       throw new Error(
         "Token refresh failed: no stored tokens found. Re-authentication may be required."
@@ -133,7 +138,7 @@ export async function main(telemetry?: Telemetry): Promise<void> {
 
     const refreshed = await refreshAccessToken(tokens.refresh_token, oauthConfig);
     const newTokens = toOAuthTokens(refreshed, tokens.refresh_token);
-    await saveTokens(newTokens);
+    await saveTokens(newTokens, oauthConfig.tokenDir);
 
     cache.clear();
     logger.info("whoop token refreshed");
@@ -343,6 +348,11 @@ export async function runCli(args: string[] = process.argv.slice(2)): Promise<nu
   let outcome: "success" | "error" = "error";
   try {
     if (name === "setup") {
+      if (process.env.WHOOP_READ_SCOPES !== undefined) {
+        throw new Error(
+          "WHOOP_READ_SCOPES requires manual client configuration. See references/installation.md."
+        );
+      }
       const { runSetup, parseSetupArgs } = await import("./cli/setup.js");
       const consent = await runSetup(parseSetupArgs(args.slice(1)));
       telemetry = createTelemetry({ ...process.env, WHOOP_MCP_TELEMETRY: "0", ...consent });

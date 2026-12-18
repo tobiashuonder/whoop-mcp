@@ -27,6 +27,8 @@ import { createHash, randomBytes } from "node:crypto";
 export interface OAuthConfig {
   clientId: string;
   clientSecret: string;
+  /** Validated scope list for the initial consent request, including offline. */
+  scopes?: string;
   /** Override the default redirect URI. Default: WHOOP_REDIRECT_URI */
   redirectUri?: string;
   /** Token storage directory. Default: ~/.whoop-mcp/ */
@@ -119,7 +121,7 @@ export function buildAuthorizationUrl(
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", config.clientId);
   url.searchParams.set("redirect_uri", config.redirectUri ?? WHOOP_REDIRECT_URI);
-  url.searchParams.set("scope", WHOOP_REQUIRED_SCOPES);
+  url.searchParams.set("scope", config.scopes ?? WHOOP_REQUIRED_SCOPES);
   url.searchParams.set("state", state);
   if (codeChallenge) {
     url.searchParams.set("code_challenge", codeChallenge);

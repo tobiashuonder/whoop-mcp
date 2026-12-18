@@ -282,6 +282,7 @@ client/account connections are not certified by the setup unit tests):
 |----------|----------|-------------|
 | `WHOOP_CLIENT_ID` | Yes | Your WHOOP Developer App client ID |
 | `WHOOP_CLIENT_SECRET` | Yes | Your WHOOP Developer App client secret |
+| `WHOOP_READ_SCOPES` | No | Space-separated WHOOP read permissions for manually configured servers (see below) |
 | `WHOOP_REDIRECT_URI` | No | WHOOP callback; default `http://localhost:3000/callback` |
 | `WHOOP_MCP_PRIVACY_MODE` | No | `standard` (default) or `aggregate`; aggregate mode also disables telemetry |
 | `WHOOP_MCP_DISABLE_RESOURCES` | No | `1` hides the four resources in standard mode |
@@ -318,6 +319,25 @@ environment, not an already-running Desktop connector's configuration.
 with no credentials, query or fragment. Its port must be 1-65535; custom paths
 and ports configure the actual listener. Register the exact URL with WHOOP.
 `ALLOWED_REDIRECT_URIS` instead controls assistant-to-host connector OAuth.
+
+### Limit WHOOP permissions
+
+For a daily snapshot without profile or body measurements, enable these four read
+permissions in your developer app and set this variable in the MCP server environment:
+
+```sh
+export WHOOP_READ_SCOPES="read:recovery read:cycles read:sleep read:workout"
+```
+
+Restart the server and call `get_today` to authorize. The server adds `offline`
+for token refresh. You can select any nonempty subset of those four permissions,
+`read:profile` and `read:body_measurement`. Omitting the variable keeps all six.
+Use manual configuration because the setup wizard verifies profile access.
+
+Each explicit set uses a separate directory under `~/.whoop-mcp/scopes-*/`.
+Changing the set does not revoke existing grants. Revoke old access in WHOOP if
+needed. This setting limits the requested OAuth grant. Tools stay listed and
+calls that require omitted permissions may fail or return partial results.
 
 ### Creating a WHOOP Developer App
 

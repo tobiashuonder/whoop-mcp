@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // Mocks — must be declared before importing the module under test
 // ---------------------------------------------------------------------------
 
-const mockAuthenticate = vi.fn<() => Promise<string>>();
+const mockAuthenticate = vi.fn<typeof import("../src/auth/oauth.js").authenticate>();
 const mockRefreshAccessToken = vi.fn();
 const mockToOAuthTokens = vi.fn();
 
@@ -115,6 +115,7 @@ describe("main() entry point", () => {
     vi.resetAllMocks();
     // Suppress console.error output during tests
     consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    delete process.env.WHOOP_READ_SCOPES;
     // Set required env vars by default
     process.env.WHOOP_CLIENT_ID = "test-client-id";
     process.env.WHOOP_CLIENT_SECRET = "test-client-secret";
@@ -307,6 +308,40 @@ describe("main() entry point", () => {
       );
     });
 
+    it("does not let the setup wizard silently request broader permissions", async () => {
+      process.env.WHOOP_READ_SCOPES = "read:sleep";
+      const { runCli } = await import("../src/index.js");
+      expect(await runCli(["setup", "--verify"])).toBe(1);
+      expect(mockRunSetup).not.toHaveBeenCalled();
+    });
+
+    it("isolates limited grants from the default cache, including during refresh", async () => {
+      setupHappyPath();
+      process.env.WHOOP_READ_SCOPES = "read:sleep read:recovery read:sleep";
+      const { main } = await importMain();
+      await main();
+      await getDeferredClient().get("/test");
+      const { tokenDir, scopes } = mockAuthenticate.mock.calls[0]![0];
+      expect(scopes).toBe("offline read:recovery read:sleep");
+      expect(tokenDir).toMatch(/scopes-recovery-sleep$/);
+      mockLoadTokens.mockResolvedValue({ refresh_token: "old" });
+      mockToOAuthTokens.mockReturnValue({ access_token: "new" });
+      await mockCreateWhoopClient.mock.calls[0][0].onTokenRefresh();
+      expect(mockLoadTokens).toHaveBeenCalledWith(tokenDir);
+      expect(mockSaveTokens).toHaveBeenCalledWith({ access_token: "new" }, tokenDir);
+    });
+
+    it.each(["", "  ", "write:sleep", "read:recovery read:unknown", "offline"])(
+      "refuses invalid WHOOP_READ_SCOPES (%s) before connecting",
+      async (value) => {
+        setupHappyPath();
+        process.env.WHOOP_READ_SCOPES = value;
+        const { main } = await importMain();
+        await expect(main()).rejects.toThrow("WHOOP_READ_SCOPES");
+        expect(mockConnect).not.toHaveBeenCalled();
+      }
+    );
+
     it("propagates authentication errors", async () => {
       setupHappyPath();
       mockAuthenticate.mockRejectedValue(new Error("OAuth flow failed"));
@@ -405,7 +440,7 @@ describe("main() entry point", () => {
         })
       );
       expect(mockToOAuthTokens).toHaveBeenCalledWith(refreshResponse, "stored-refresh-token");
-      expect(mockSaveTokens).toHaveBeenCalledWith(newTokens);
+      expect(mockSaveTokens).toHaveBeenCalledWith(newTokens, undefined);
       expect(newAccessToken).toBe("new-access-token");
     });
 

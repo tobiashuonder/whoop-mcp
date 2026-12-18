@@ -81,6 +81,12 @@ describe("buildAuthorizationUrl", () => {
     expect(url.searchParams.get("scope")).toBe(WHOOP_REQUIRED_SCOPES);
   });
 
+  it("requests only the configured permissions during consent", () => {
+    const scopes = "offline read:recovery read:sleep";
+    const url = new URL(buildAuthorizationUrl({ ...TEST_CONFIG, scopes }, "state-1"));
+    expect(url.searchParams.get("scope")).toBe(scopes);
+  });
+
   it("includes the state parameter for CSRF protection", () => {
     const url = new URL(buildAuthorizationUrl(TEST_CONFIG, "my-csrf-state"));
     expect(url.searchParams.get("state")).toBe("my-csrf-state");

@@ -1,6 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { scopeOptions } from "../auth/scopes.js";
 import { privacyModeSchema } from "../privacy.js";
 
 export interface DoctorDependencies {
@@ -17,7 +18,8 @@ export interface DoctorDependencies {
 }
 
 async function inspectToken(): ReturnType<DoctorDependencies["inspectToken"]> {
-  const directory = join(homedir(), ".whoop-mcp");
+  const directory =
+    scopeOptions(process.env.WHOOP_READ_SCOPES).tokenDir ?? join(homedir(), ".whoop-mcp");
   const [folder, file] = await Promise.all([
     lstat(directory),
     lstat(join(directory, "tokens.json")),
@@ -84,7 +86,9 @@ export async function runDoctor(
     scope_status: "unknown",
     token_validity: "unknown",
     next_step:
-      "Use setup --verify for explicit live authorization verification. No network requests were made.",
+      env.WHOOP_READ_SCOPES !== undefined
+        ? "Verify consent by calling a tool within the configured read scopes. No network requests were made."
+        : "Use setup --verify for explicit live authorization verification. No network requests were made.",
   };
   dependencies.write(
     args.includes("--json")
